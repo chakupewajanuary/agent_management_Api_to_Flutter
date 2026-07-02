@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Http\Controllers\API;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use App\Models\User;
+use App\Models\Agent;
+use App\Models\Assistant;
+
+class AgentController extends Controller
+{
+    //
+    public function getAssistantSpecificByAgent()
+    {
+        $user = auth()->user();
+
+        $assistants = Assistant::where(
+            'assigned_agent_id',
+            $user->agent->id
+        )->get();
+
+        $result = [];
+
+        foreach ($assistants as $assistant) {
+
+            $assistantUser = User::find($assistant->user_id);
+
+            if ($assistantUser) {
+
+                $result[] = [
+                    'id' => $assistant->id,
+                    'fullname' => $assistantUser->fullname,
+                    'username' => $assistantUser->username,
+                    'email' => $assistantUser->email,
+                    'phone' => $assistantUser->phone,
+                    'status' => $assistantUser->status,
+                ];
+            }
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Assistants retrieved successfully',
+            'data' => $result
+        ]);
+    }
+
+
+    // get agent profile
+    public function profile()
+    {
+        $user = auth()->user();
+
+        return response()->json([
+            'national_id' => $user->agent->national_id,
+
+            'business_license' =>  $user->agent->business_license,
+        ]);
+    }
+
+
+}
