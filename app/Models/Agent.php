@@ -11,7 +11,7 @@ class Agent extends Model
     use HasFactory;
     
     protected $fillable = [
-        'user_id','business_name','business_location','national_id','business_license'
+        'user_id','business_name','business_location','national_id','business_license','tin_number'
     ];
 
     public function user()

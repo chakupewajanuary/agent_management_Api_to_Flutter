@@ -10,6 +10,7 @@ use App\Models\DailyReconciliation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use App\Http\Controllers\Controller;
+use App\Services\AuditLogService;
 
 class UserController extends Controller
 {
@@ -30,6 +31,7 @@ class UserController extends Controller
             'business_name' => 'required|string',
             'national_id' => 'required|string',
             'business_license' => 'nullable|string',
+            'tin_number' => 'nullable|string',
 
         ]);
 
@@ -51,7 +53,18 @@ class UserController extends Controller
             'business_location' => $request->business_location,
             'national_id' => $request->national_id,
             'business_license' => $request->business_license,
+            'tin_number' => $request->tin_number,
         ]);
+
+
+        // auditlog
+        AuditLogService::log(
+            $user->id,
+            'REGISTER',
+            'Authentication',
+            'New agent account created successfully',
+            $request
+        );
 
 
         // CREATE TOKEN--enable for login and other remembering
@@ -83,6 +96,16 @@ class UserController extends Controller
                 'message' => 'Wrong password'
             ], 401);
         }
+
+        AuditLogService::log(
+            $user->id,
+            'LOGIN',
+            'Authentication',
+            $user->role . ' logged into the system',
+            $request
+        );
+
+        $user->tokens()->delete();
 
         $token = $user->createToken('auth_token')->plainTextToken;
 

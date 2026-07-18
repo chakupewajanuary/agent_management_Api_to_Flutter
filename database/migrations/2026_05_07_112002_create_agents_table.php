@@ -18,6 +18,7 @@ return new class extends Migration
             $table->string('business_location')->nullable();
             $table->string('national_id')->nullable();
             $table->string('business_license')->nullable();
+            $table->string('tin_number')->nullable();
             $table->timestamps();
         });
     }

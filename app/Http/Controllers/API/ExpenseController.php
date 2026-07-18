@@ -8,6 +8,7 @@ use App\Models\Agent;
 use App\Models\User;
 use App\Models\Expense;
 use App\Models\DailyReconciliation;
+use App\Services\AuditLogService;
 
 class ExpenseController extends Controller
 {
@@ -74,6 +75,16 @@ class ExpenseController extends Controller
             'expense_date' => today()
         ]);
 
+        // auditlog
+        AuditLogService::log(
+            $user->id,
+            'CREATE',
+            'Expense',
+            'Added ' . $request->expense_type .
+            ' expense worth TZS ' . number_format($request->amount, 2),
+            $request
+        );
+
         return response()->json([
             'message' => 'Expense saved successfully',
             'data' => $expense
@@ -133,6 +144,15 @@ class ExpenseController extends Controller
             'status' => 'approved',
             'approved_by' => $user->id
         ]);
+        // auditlog
+        AuditLogService::log(
+            $user->id,
+            'APPROVE',
+            'Expense',
+            'Approved expense ID ' . $expense->id .
+            ' amount TZS ' . number_format($expense->amount, 2),
+            request()
+        );
 
         return response()->json([
             'message' => 'Expense approved'
@@ -156,6 +176,16 @@ class ExpenseController extends Controller
             'status' => 'rejected',
             'approved_by' => $user->id
         ]);
+
+        // auditlog
+        AuditLogService::log(
+            $user->id,
+            'REJECT',
+            'Expense',
+            'Rejected expense ID ' . $expense->id .
+            ' amount TZS ' . number_format($expense->amount, 2),
+            request()
+        );
 
         return response()->json([
             'message' => 'Expense rejected'

@@ -10,17 +10,20 @@ use App\Models\Assistant;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use App\Models\AgentNetworkAccount;
+use App\Services\AuditLogService;
 
 class AssistantController extends Controller
 {
     //
 
-    public function agentAddAssistant(Request $request){
+    public function agentAddAssistant(Request $request)
+    {
         $request->validate([
-            "fullname"=> "required",
-            "username"=> "required",
-            "email"=>"required",
-            "password"=> "required",
+            'fullname' => 'required|string|max:255',
+            'username' => 'required|string|unique:users,username',
+            'phone' => 'required|string|unique:users,phone',
+            'email' => 'required|email|unique:users,email',
+            'password' => 'required|min:6',
         ]);
 
         // current logged user
@@ -28,42 +31,52 @@ class AssistantController extends Controller
 
         // get agent profile
         $agent = Agent::where('user_id', $user->id)->first();
-        if(!$agent){
+        if (!$agent) {
             return response()->json([
-                'status'=> false,
-                'message'=> 'Your current inactive, you cannot add assistant'
+                'status' => false,
+                'message' => 'Your current inactive, you cannot add assistant'
             ]);
 
         }
         // create user for assistant
-        $assistantuser=User::create([
-            'fullname'=> $request->fullname,
-            'username'=> $request->username,
-            'phone'=> $request->phone,
-            'email'=> $request->email,
-            'password'=> Hash::make($request->password),
-            'role'=> 'assistant',           
-            'status'=>true
+        $assistantuser = User::create([
+            'fullname' => $request->fullname,
+            'username' => $request->username,
+            'phone' => $request->phone,
+            'email' => $request->email,
+            'password' => Hash::make($request->password),
+            'role' => 'assistant',
+            'status' => true
         ]);
 
-        if(!$assistantuser){
+        if (!$assistantuser) {
             return response()->json([
-                'status'=> false,
-                'message'=> 'Assistant creation failed'
+                'status' => false,
+                'message' => 'Assistant creation failed'
             ]);
         }
 
         // save to assistant profile
-        $agentAssistant=Assistant::create([
-            'user_id'=>$assistantuser->id,
-            'assigned_agent_id'=>$agent->id,
-            'is_active'=>true
+        $agentAssistant = Assistant::create([
+            'user_id' => $assistantuser->id,
+            'assigned_agent_id' => $agent->id,
+            'is_active' => true
         ]);
 
+        // auditlogs
+        AuditLogService::log(
+            auth()->id(),
+            'CREATE',
+            'Assistant',
+            'Added new assistant: ' . $assistantuser->fullname .
+            ' (' . $assistantuser->username . ')',
+            $request
+        );
+
         return response()->json([
-            'status'=> true,
-            'message'=> 'Assistant created sucessfully',
-            'data'=>$agentAssistant
+            'status' => true,
+            'message' => 'Assistant created sucessfully',
+            'data' => $agentAssistant
         ]);
 
 
@@ -71,41 +84,41 @@ class AssistantController extends Controller
 
 
     public function getAgentAccounts()
-{
-    $user = auth()->user();
+    {
+        $user = auth()->user();
 
-    // pata assistant aliyelogin
-    $assistant = Assistant::where('user_id',$user->id)->first();
+        // pata assistant aliyelogin
+        $assistant = Assistant::where('user_id', $user->id)->first();
 
-    if (!$assistant) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Assistant profile not found'
-        ], 404);
-    }
+        if (!$assistant) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Assistant profile not found'
+            ], 404);
+        }
 
-    // pata network accounts za agent wake
-    $accounts = AgentNetworkAccount::join(
+        // pata network accounts za agent wake
+        $accounts = AgentNetworkAccount::join(
             'networks',
             'agent_network_accounts.network_id',
             '=',
             'networks.id'
-        )->where('agent_network_accounts.agent_id',$assistant->assigned_agent_id)
-        ->select(
-            'agent_network_accounts.id',
-            'agent_network_accounts.agent_code',
-            'agent_network_accounts.network_account_name',
-            'agent_network_accounts.registered_phone',
-            'agent_network_accounts.current_float_balance',
-            'networks.network_name',
-            'networks.service_brand'
-        )
-        ->latest('agent_network_accounts.id')
-        ->get();
+        )->where('agent_network_accounts.agent_id', $assistant->assigned_agent_id)
+            ->select(
+                'agent_network_accounts.id',
+                'agent_network_accounts.agent_code',
+                'agent_network_accounts.network_account_name',
+                'agent_network_accounts.registered_phone',
+                'agent_network_accounts.current_float_balance',
+                'networks.network_name',
+                'networks.service_brand'
+            )
+            ->latest('agent_network_accounts.id')
+            ->get();
 
-    return response()->json([
-        'success' => true,
-        'data' => $accounts
-    ]);
-}
+        return response()->json([
+            'success' => true,
+            'data' => $accounts
+        ]);
+    }
 }

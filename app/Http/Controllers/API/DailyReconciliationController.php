@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Models\DailyReconciliation;
 use App\Models\AgentNetworkAccount;
 use Illuminate\Support\Facades\DB;
+use App\Services\AuditLogService;
 
 
 class DailyReconciliationController extends Controller
@@ -221,6 +222,16 @@ class DailyReconciliationController extends Controller
 
         ]);
 
+        // audit logs 
+        AuditLogService::log(
+            $user->id,
+            'CREATE',
+            'Open Day',
+            'Business day opened with opening cash TZS '
+            . number_format($openingCash, 2),
+            $request
+        );
+
 
 
         return response()->json([
@@ -249,17 +260,31 @@ class DailyReconciliationController extends Controller
 
         return null;
     }
-
     public function closeDay(Request $request)
     {
         $user = auth()->user();
 
+
         $request->validate([
-            'closing_cash_balance' => 'required|numeric|min:0',
-            'discrepancy_reason' => 'nullable'
+
+            'closing_cash_balance' => [
+                'required',
+                'numeric',
+                'min:0'
+            ],
+
+            'discrepancy_reason' => [
+                'nullable',
+                'string'
+            ]
+
         ]);
 
+
+
         $agentId = $this->getAgentId($user);
+
+
 
         // Find latest open day
 
@@ -274,191 +299,394 @@ class DailyReconciliationController extends Controller
             ->latest('reconciliation_date')
             ->first();
 
+
+
         if (!$dailyRecord) {
 
             return response()->json([
+
                 'message' => 'No open day found'
+
             ], 422);
+
         }
 
-        // Today can only be closed after 5 PM
+
+
+
+        // Allow closing only after midnight
 
         if (
-            $dailyRecord->reconciliation_date == today()->toDateString()
+            $dailyRecord->reconciliation_date ==
+            today()->toDateString()
         ) {
 
-            if (now()->hour < 13) {
+            if (now()->hour < 23) {
 
                 return response()->json([
+
                     'message' =>
-                        'Business day can only be closed after 01:00 PM'
+                        'Business day can only be closed after 23:00 PM at mid night'
+
                 ], 422);
+
             }
+
         }
 
-        // Current float balance
 
-        $closingFloat = AgentNetworkAccount::where(
-            'agent_id',
-            $agentId
-        )->sum('current_float_balance');
+
+
+
+        // Current float
+
+        $closingFloat =
+            AgentNetworkAccount::where(
+                'agent_id',
+                $agentId
+            )
+                ->sum('current_float_balance');
+
+
+
+
 
         // Approved expenses
 
-        $totalExpenses = $dailyRecord->expenses()
-            ->where('status', 'approved')
-            ->sum('amount');
+        $totalExpenses =
+            $dailyRecord
+                ->expenses()
+                ->where('status', 'approved')
+                ->sum('amount');
 
-        // Actual closing balance
+
+
+
+
+
+        // Closing balance
 
         $totalClosingBalance =
-            $request->closing_cash_balance +
+            $request->closing_cash_balance
+            +
             $closingFloat;
+
+
+
+
 
         // Expected balance
 
         $expectedBalance =
-            $dailyRecord->total_opening_balance -
+            $dailyRecord->total_opening_balance
+            -
             $totalExpenses;
+
+
+
+
 
         // Difference
 
         $discrepancy =
-            $totalClosingBalance -
+            $totalClosingBalance
+            -
             $expectedBalance;
 
-        // Discrepancy reason required
+
+
+
+
+
+
+        /*
+         |--------------------------------------------------------------------------
+         | CHECK DIFFERENCE
+         |--------------------------------------------------------------------------
+         */
+
 
         if (
-            $discrepancy != 0 &&
+            $discrepancy != 0
+            &&
             !$request->filled('discrepancy_reason')
         ) {
 
-            if ($discrepancy > 0) {
-
-                return response()->json([
-                    'message' =>
-                        'An excess amount of TZS ' .
-                        number_format(abs($discrepancy), 2) .
-                        ' has been detected. Please explain the source of this additional cash.'
-                ], 422);
-            }
 
             return response()->json([
+
+
+                'discrepancy' => true,
+
+
                 'message' =>
-                    'A shortage of TZS ' .
-                    number_format(abs($discrepancy), 2) .
+
+                    $discrepancy > 0
+
+                    ?
+
+                    'An excess amount of TZS '
+                    .
+                    number_format(
+                        abs($discrepancy),
+                        2
+                    )
+                    .
+                    ' has been detected. Please explain the source of this additional cash.'
+
+
+                    :
+
+
+                    'A shortage of TZS '
+                    .
+                    number_format(
+                        abs($discrepancy),
+                        2
+                    )
+                    .
                     ' has been detected. Please explain the reason for the missing cash.'
-            ], 422);
+
+
+
+            ], 200);
+
         }
 
-        // Close day
+
+
+
+
+
+
+        /*
+         |--------------------------------------------------------------------------
+         | CLOSE DAY
+         |--------------------------------------------------------------------------
+         */
+
 
         $dailyRecord->update([
+
 
             'closing_cash_balance' =>
                 $request->closing_cash_balance,
 
+
+
             'closing_float_balance' =>
                 $closingFloat,
+
+
 
             'total_expenses' =>
                 $totalExpenses,
 
+
+
             'total_closing_balance' =>
                 $totalClosingBalance,
+
+
 
             'discrepancy' =>
                 $discrepancy,
 
+
+
             'discrepancy_reason' =>
                 $request->discrepancy_reason,
+
+
 
             'type_status' =>
                 'close',
 
+
+
+
             'reconciliation_status' =>
+
                 $user->role == 'agent'
-                ? 'approved'
-                : 'pending',
+
+                ?
+
+                'approved'
+
+                :
+
+                'pending',
+
+
+
 
             'approved_by' =>
+
                 $user->role == 'agent'
-                ? $user->id
-                : null,
+
+                ?
+
+                $user->id
+
+                :
+
+                null,
+
+
         ]);
 
-        // Automatically open today if old day was closed
+
+
+
+
+
+
+        // Audit log
+
+        AuditLogService::log(
+
+            $user->id,
+
+            'UPDATE',
+
+            'Close Day',
+
+            'Business day closed. Closing cash TZS '
+            .
+            number_format(
+                $request->closing_cash_balance,
+                2
+            ),
+
+            $request
+
+        );
+
+
+
+
+
+
+
+        /*
+         |--------------------------------------------------------------------------
+         | OPEN NEW DAY IF NEEDED
+         |--------------------------------------------------------------------------
+         */
+
 
         if (
-            $dailyRecord->reconciliation_date !=
+            $dailyRecord->reconciliation_date
+            !=
             today()->toDateString()
         ) {
 
+
             DailyReconciliation::create([
+
 
                 'agent_id' =>
                     $agentId,
 
+
                 'recorded_by' =>
                     $user->id,
+
 
                 'approved_by' =>
                     null,
 
+
                 'opening_cash_balance' =>
                     $request->closing_cash_balance,
+
 
                 'opening_float_balance' =>
                     $closingFloat,
 
+
                 'closing_cash_balance' =>
                     null,
+
 
                 'closing_float_balance' =>
                     null,
 
+
                 'total_opening_balance' =>
-                    $request->closing_cash_balance +
+
+                    $request->closing_cash_balance
+                    +
                     $closingFloat,
+
 
                 'total_expenses' =>
                     0,
 
+
                 'total_closing_balance' =>
                     null,
+
 
                 'discrepancy' =>
                     null,
 
+
                 'discrepancy_reason' =>
                     null,
+
 
                 'type_status' =>
                     'open',
 
+
                 'reconciliation_status' =>
                     'pending',
 
+
                 'reconciliation_date' =>
                     today(),
+
+
             ]);
+
         }
+
+
+
+
+
+
 
         return response()->json([
 
+
             'message' =>
+
                 $user->role == 'agent'
-                ? 'Business day has been closed successfully. All balances have been reconciled.'
-                : 'Your day closing has been submitted successfully and is awaiting approval from your agent.',
+
+                ?
+
+                'Business day has been closed successfully. All balances have been reconciled.'
+
+                :
+
+                'Your day closing has been submitted successfully and is awaiting approval from your agent.',
+
+
 
             'role' =>
                 $user->role,
 
+
+
             'data' =>
                 $dailyRecord
 
+
+
         ], 200);
+
     }
 
     public function pendingCloseDays()
@@ -486,7 +714,7 @@ class DailyReconciliationController extends Controller
                 )
                 ->where(
                     'type_status',
-                    'closed'
+                    'close'
                 )
                 ->latest()
                 ->get();
@@ -521,6 +749,15 @@ class DailyReconciliationController extends Controller
                 $user->id
         ]);
 
+        // auditlogs 
+        AuditLogService::log(
+            $user->id,
+            'APPROVE',
+            'Close Day',
+            'Approved closing of business day ID ' . $record->id,
+            request()
+        );
+
         return response()->json([
             'message' => 'Day approved'
         ]);
@@ -547,6 +784,15 @@ class DailyReconciliationController extends Controller
             'approved_by' =>
                 $user->id
         ]);
+
+        // auditlogs
+        AuditLogService::log(
+            $user->id,
+            'REJECT',
+            'Close Day',
+            'Rejected closing of business day ID ' . $record->id,
+            request()
+        );
 
         return response()->json([
             'message' => 'Day rejected'

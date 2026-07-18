@@ -56,6 +56,13 @@ class AgentController extends Controller
             'national_id' => $user->agent->national_id,
 
             'business_license' =>  $user->agent->business_license,
+            'tin_number' =>  $user->agent->tin_number,
+            'business_name' => $user->agent->business_name,
+            'business_location' => $user->agent->business_location,
+            'fullname' => $user->fullname,
+            'username' => $user->username,
+            'email' => $user->email,
+            'phone' => $user->phone,
         ]);
     }
 

@@ -8,6 +8,9 @@ use Illuminate\Http\Request;
 use App\Models\Agent;
 use App\Models\Network;
 use App\Models\AgentNetworkAccount;
+use App\Services\AuditLogService;
+use App\Models\Transaction;
+use Carbon\Carbon;
 
 class NetworkAccountController extends Controller
 {
@@ -36,41 +39,41 @@ class NetworkAccountController extends Controller
         }
 
         // check network
-        $network = Network::where('network_name',$request->network_name)->first();
+        $network = Network::where('network_name', $request->network_name)->first();
 
         // create network automatically
         if (!$network) {
 
-            $netServiceBrand='';
+            $netServiceBrand = '';
 
             switch ($request->network_name) {
                 case 'VodaCom':
                     # code...
-                    $netServiceBrand="M-Pesa";
+                    $netServiceBrand = "M-Pesa";
                     break;
                 case 'Airtel':
-                    $netServiceBrand="Airtel Money";
+                    $netServiceBrand = "Airtel Money";
                     break;
                 case 'Halotel':
-                    $netServiceBrand="HaloPesa";
+                    $netServiceBrand = "HaloPesa";
                     break;
                 case 'Yas':
-                    $netServiceBrand="Mix By Yas";
+                    $netServiceBrand = "Mix By Yas";
                     break;
                 case 'Azam':
-                    $netServiceBrand="Azam Pesa";
+                    $netServiceBrand = "Azam Pesa";
                     break;
-                
+
                 default:
                     # code...
-                    $netServiceBrand="Not Yet Popularised";
+                    $netServiceBrand = "Not Yet Popularised";
                     break;
             }
-            
+
 
             $network = Network::create([
                 'network_name' => $request->network_name,
-                'service_brand' =>$netServiceBrand,
+                'service_brand' => $netServiceBrand,
             ]);
         }
 
@@ -97,6 +100,16 @@ class NetworkAccountController extends Controller
             'current_float_balance' => $request->current_float_balance,
         ]);
 
+
+        // auditlogs
+        AuditLogService::log(
+            auth()->id(),
+            'CREATE',
+            'Network Account',
+            'Linked ' . $network->network_name . ' account (' . $request->registered_phone . ') with opening float TZS ' . number_format($request->current_float_balance, 2),
+            $request
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'Account linked successfully',
@@ -108,40 +121,95 @@ class NetworkAccountController extends Controller
 
     // get agents accounts 
     public function index()
-{
-    // logged user
-    $user = auth()->user();
+    {
+        $user = auth()->user();
 
-    // get agent
-    $agent = Agent::where('user_id', $user->id)->first();
+        $agent = Agent::where('user_id', $user->id)->first();
 
-    if (!$agent) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Agent profile not found'
-        ], 404);
-    }
+        if (!$agent) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Agent profile not found'
+            ], 404);
+        }
 
-    // get accounts with network
-    $accounts = AgentNetworkAccount::with('network')
-        ->where('agent_id', $agent->id)->latest()->get();
+        $today = Carbon::today();
 
-    // format response
-    $data = $accounts->map(function ($item) {
+        $accounts = AgentNetworkAccount::with('network')
+            ->where('agent_id', $agent->id)
+            ->latest()
+            ->get();
 
-        return [
-            'id' => $item->id,
-            'network_name' => $item->network->network_name ?? '',
-            'network_account_name' => $item->network->service_brand ?? '',
-            'registered_phone' => $item->registered_phone,
-            'current_float_balance' => $item->current_float_balance,
-            'agent_code' => $item->agent_code,
+        $networkIds = $accounts->pluck('id');
+
+        $summary = [
+            'total_networks' => $accounts->count(),
+
+            'total_float' => $accounts->sum('current_float_balance'),
+
+            'today_transactions' => Transaction::whereIn(
+                'network_account_id',
+                $networkIds
+            )
+                ->whereDate('transaction_time', $today)
+                ->count(),
+
+            'today_commission' => Transaction::whereIn(
+                'network_account_id',
+                $networkIds
+            )
+                ->whereDate('transaction_time', $today)
+                ->sum('commission'),
         ];
-    });
 
-    return response()->json([
-        'success' => true,
-        'data' => $data
-    ]);
-}
+        $data = $accounts->map(function ($account) use ($today) {
+
+            $todayTransactions = Transaction::where(
+                'network_account_id',
+                $account->id
+            )
+                ->whereDate('transaction_time', $today)
+                ->count();
+
+            $todayCommission = Transaction::where(
+                'network_account_id',
+                $account->id
+            )
+                ->whereDate('transaction_time', $today)
+                ->sum('commission');
+
+            return [
+
+                'id' => $account->id,
+
+                'network_name' => $account->network->network_name,
+
+                'service_brand' => $account->network->service_brand,
+
+                'agent_code' => $account->agent_code,
+
+                'registered_phone' => $account->registered_phone,
+
+                'current_float_balance' => $account->current_float_balance,
+
+                'today_transactions' => $todayTransactions,
+
+                'today_commission' => $todayCommission,
+
+                'status' => $account->current_float_balance > 0
+                    ? 'ACTIVE'
+                    : 'INACTIVE',
+            ];
+        });
+
+        return response()->json([
+
+            'success' => true,
+
+            'summary' => $summary,
+
+            'data' => $data
+
+        ]);
+    }
 }

@@ -22,6 +22,8 @@ return new class extends Migration {
 
             $table->enum('change_type', [
                 'transaction',
+                'transaction_reverse',
+                'transaction_failed',
                 'manual_adjustment',
                 'reconciliation'
             ]);
