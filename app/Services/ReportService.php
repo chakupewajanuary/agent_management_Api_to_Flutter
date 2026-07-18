@@ -72,27 +72,7 @@ class ReportService
 
         return $query;
     }
-    // // Dashboard summary
-    // public function dashboardSummary(Request $request)
-    // {
-    //     $user = $this->getUser();
 
-    //     if ($user->role == 'agent') {
-    //         return $this->agentDashboardSummary($user, $request);
-    //     }
-
-    //     if ($user->role == 'assistant') {
-    //         return $this->assistantDashboardSummary($user, $request);
-    //     }
-
-    //     if ($user->role == 'admin') {
-    //         return $this->adminDashboardSummary($request);
-    //     }
-
-    //     return [
-    //         'message' => 'Unauthorized user.'
-    //     ];
-    // }
     // Agent dashboard summary
     private function agentDashboardSummary($user, Request $request)
     {
@@ -731,13 +711,13 @@ class ReportService
         switch ($user->role) {
 
             case 'agent':
-                return $this->agentVatReport($request);
+                return $this->agentVatReport($user, $request);
 
             case 'assistant':
-                return $this->assistantVatReport($request);
+                return $this->assistantVatReport($user, $request);
 
             case 'admin':
-                return $this->adminVatReport($request);
+                return $this->adminVatReport($user, $request);
         }
     }
 
@@ -872,7 +852,7 @@ class ReportService
 
         ];
     }
-    private function adminVatReport(Request $request)
+    private function adminVatReport($user, Request $request)
     {
         $transactions = Transaction::with([
             'networkAccount.network',
@@ -940,13 +920,13 @@ class ReportService
         switch ($user->role) {
 
             case 'agent':
-                return $this->agentCashFloatReport($request);
+                return $this->agentCashFloatReport($user, $request);
 
             case 'assistant':
-                return $this->assistantCashFloatReport($request);
+                return $this->assistantCashFloatReport($user, $request);
 
             case 'admin':
-                return $this->adminCashFloatReport($request);
+                return $this->adminCashFloatReport($user, $request);
         }
     }
 
@@ -1064,7 +1044,7 @@ class ReportService
 
         ];
     }
-    private function adminCashFloatReport(Request $request)
+    private function adminCashFloatReport($user, Request $request)
     {
         $records = DailyReconciliation::query();
 
@@ -1435,496 +1415,5 @@ class ReportService
         ];
     }
 
-    // Transaction report
-    // public function transactionReport(Request $request)
-    // {
-    //     $user = $request->user();
 
-    //     $query = Transaction::query();
-
-    //     // Filter by role
-    //     if ($user->role == 'agent') {
-
-    //         $networkIds = AgentNetworkAccount::where(
-    //             'agent_id',
-    //             $user->agent->id
-    //         )->pluck('id');
-
-    //         $query->whereIn(
-    //             'network_account_id',
-    //             $networkIds
-    //         );
-    //     }
-
-    //     if ($user->role == 'assistant') {
-
-    //         $query->where(
-    //             'performed_by',
-    //             $user->id
-    //         );
-    //     }
-
-    //     // Filter by date
-    //     if ($request->filled('from_date')) {
-
-    //         $query->whereDate(
-    //             'transaction_time',
-    //             '>=',
-    //             $request->from_date
-    //         );
-    //     }
-
-    //     if ($request->filled('to_date')) {
-
-    //         $query->whereDate(
-    //             'transaction_time',
-    //             '<=',
-    //             $request->to_date
-    //         );
-    //     }
-
-    //     // Filter by network
-    //     if ($request->filled('network_account_id')) {
-
-    //         $query->where(
-    //             'network_account_id',
-    //             $request->network_account_id
-    //         );
-    //     }
-
-    //     // Filter by user
-    //     if ($request->filled('performed_by')) {
-
-    //         $query->where(
-    //             'performed_by',
-    //             $request->performed_by
-    //         );
-    //     }
-
-    //     return [
-
-    //         'summary' => [
-
-    //             'total_transactions' => $query->count(),
-
-    //             'total_amount' => $query->sum('amount'),
-
-    //             'total_commission' => $query->sum('commission'),
-
-    //             'total_vat' => $query->sum('vat'),
-    //         ],
-
-    //         'transactions' => $query
-    //             ->with([
-    //                 'networkAccount.network',
-    //                 'performer'
-    //             ])
-    //             ->latest('transaction_time')
-    //             ->get(),
-    //     ];
-    // }
-    // Commission report
-    // public function commissionReport(Request $request)
-    // {
-    //     $user = $request->user();
-
-    //     $query = Transaction::query();
-
-    //     // Filter by role
-    //     if ($user->role == 'agent') {
-
-    //         $networkIds = AgentNetworkAccount::where(
-    //             'agent_id',
-    //             $user->agent->id
-    //         )->pluck('id');
-
-    //         $query->whereIn(
-    //             'network_account_id',
-    //             $networkIds
-    //         );
-    //     }
-
-    //     if ($user->role == 'assistant') {
-
-    //         $query->where(
-    //             'performed_by',
-    //             $user->id
-    //         );
-    //     }
-
-    //     // Filter by date
-    //     if ($request->filled('from_date')) {
-
-    //         $query->whereDate(
-    //             'transaction_time',
-    //             '>=',
-    //             $request->from_date
-    //         );
-    //     }
-
-    //     if ($request->filled('to_date')) {
-
-    //         $query->whereDate(
-    //             'transaction_time',
-    //             '<=',
-    //             $request->to_date
-    //         );
-    //     }
-
-    //     // Filter by network
-    //     if ($request->filled('network_account_id')) {
-
-    //         $query->where(
-    //             'network_account_id',
-    //             $request->network_account_id
-    //         );
-    //     }
-
-    //     // Filter by user
-    //     if ($request->filled('performed_by')) {
-
-    //         $query->where(
-    //             'performed_by',
-    //             $request->performed_by
-    //         );
-    //     }
-
-    //     return [
-
-    //         'summary' => [
-
-    //             'total_commission' => $query->sum('commission'),
-
-    //             'total_transactions' => $query->count(),
-
-    //             'average_commission' => $query->count() > 0
-    //                 ? round(
-    //                     $query->sum('commission') /
-    //                     $query->count(),
-    //                     2
-    //                 )
-    //                 : 0,
-    //         ],
-
-    //         'commissions' => $query
-    //             ->with([
-    //                 'networkAccount.network',
-    //                 'performer'
-    //             ])
-    //             ->latest('transaction_time')
-    //             ->get([
-    //                 'id',
-    //                 'transaction_reference',
-    //                 'transaction_type',
-    //                 'amount',
-    //                 'commission',
-    //                 'transaction_time',
-    //                 'network_account_id',
-    //                 'performed_by'
-    //             ]),
-    //     ];
-    // }
-    // VAT report
-//     public function vatReport(Request $request)
-//     {
-//         $user = $request->user();
-
-//         $query = Transaction::query();
-
-//         // Filter by role
-//         if ($user->role == 'agent') {
-
-//             $networkIds = AgentNetworkAccount::where(
-//                 'agent_id',
-//                 $user->agent->id
-//             )->pluck('id');
-
-//             $query->whereIn(
-//                 'network_account_id',
-//                 $networkIds
-//             );
-//         }
-
-//         if ($user->role == 'assistant') {
-
-//             $query->where(
-//                 'performed_by',
-//                 $user->id
-//             );
-//         }
-
-//         // Filter by date
-//         if ($request->filled('from_date')) {
-
-//             $query->whereDate(
-//                 'transaction_time',
-//                 '>=',
-//                 $request->from_date
-//             );
-//         }
-
-//         if ($request->filled('to_date')) {
-
-//             $query->whereDate(
-//                 'transaction_time',
-//                 '<=',
-//                 $request->to_date
-//             );
-//         }
-
-//         // Filter by network
-//         if ($request->filled('network_account_id')) {
-
-//             $query->where(
-//                 'network_account_id',
-//                 $request->network_account_id
-//             );
-//         }
-
-//         // Filter by user
-//         if ($request->filled('performed_by')) {
-
-//             $query->where(
-//                 'performed_by',
-//                 $request->performed_by
-//             );
-//         }
-
-//         return [
-
-//             'summary' => [
-
-//                 'total_vat' => $query->sum('vat'),
-
-//                 'total_transactions' => $query->count(),
-
-//                 'average_vat' => $query->count() > 0
-//                     ? round(
-//                         $query->sum('vat') /
-//                         $query->count(),
-//                         2
-//                     )
-//                     : 0,
-//             ],
-
-//             'vat_records' => $query
-//                 ->with([
-//                     'networkAccount.network',
-//                     'performer'
-//                 ])
-//                 ->latest('transaction_time')
-//                 ->get([
-//                     'id',
-//                     'transaction_reference',
-//                     'transaction_type',
-//                     'amount',
-//                     'commission',
-//                     'vat',
-//                     'transaction_time',
-//                     'network_account_id',
-//                     'performed_by'
-//                 ]),
-//         ];
-//     }
-
-
-//     // Cash and float report
-//     // public function cashFloatReport(Request $request)
-//     // {
-//     //     $user = $request->user();
-
-//     //     // Agent
-//     //     if ($user->role == 'agent') {
-
-//     //         $agentId = $user->agent->id;
-//     //     }
-
-//     //     // Assistant
-//     //     elseif ($user->role == 'assistant') {
-
-//     //         $agentId = $user->assistant->assigned_agent_id;
-//     //     }
-
-//     //     // Admin
-//     //     else {
-
-//     //         $agentId = $request->agent_id;
-//     //     }
-
-//     //     $networkAccounts = AgentNetworkAccount::with('network')
-//     //         ->when(
-//     //             $agentId,
-//     //             fn($q) =>
-//     //             $q->where('agent_id', $agentId)
-//     //         )
-//     //         ->get();
-
-//     //     $totalFloat = $networkAccounts->sum(
-//     //         'current_float_balance'
-//     //     );
-
-//     //     $latestReconciliation = DailyReconciliation::when(
-//     //         $agentId,
-//     //         fn($q) =>
-//     //         $q->where('agent_id', $agentId)
-//     //     )
-//     //         ->latest('reconciliation_date')
-//     //         ->first();
-
-//     //     $cashBalance = $latestReconciliation?->closing_cash_balance ?? 0;
-
-//     //     return [
-
-//     //         'summary' => [
-
-//     //             'cash_balance' => $cashBalance,
-
-//     //             'float_balance' => $totalFloat,
-
-//     //             'total_capital' => $cashBalance + $totalFloat,
-//     //         ],
-
-//     //         'networks' => $networkAccounts->map(function ($account) {
-
-//     //             return [
-
-//     //                 'network' => optional(
-//     //                     $account->network
-//     //                 )->network_name,
-
-//     //                 'agent_code' => $account->agent_code,
-
-//     //                 'phone' => $account->registered_phone,
-
-//     //                 'float_balance' => $account->current_float_balance,
-//     //             ];
-//     //         }),
-//     //     ];
-//     // }
-//     // Expense report
-// //     public function expenseReport(Request $request)
-//     {
-//         $user = $request->user();
-
-//         // Agent
-//         if ($user->role == 'agent') {
-
-//             $agentId = $user->agent->id;
-//         }
-
-//         // Assistant
-//         elseif ($user->role == 'assistant') {
-
-//             $agentId = $user->assistant->assigned_agent_id;
-//         }
-
-//         // Admin
-//         else {
-
-//             $agentId = $request->agent_id;
-//         }
-
-//         $query = Expense::query();
-
-//         // Filter by agent kupitia daily reconciliation
-//         if ($agentId) {
-
-//             $query->whereHas(
-//                 'dailyRecord',
-//                 function ($q) use ($agentId) {
-
-//                     $q->where(
-//                         'agent_id',
-//                         $agentId
-//                     );
-//                 }
-//             );
-//         }
-
-//         // Filter by date
-//         if ($request->filled('start_date')) {
-
-//             $query->whereDate(
-//                 'expense_date',
-//                 '>=',
-//                 $request->start_date
-//             );
-//         }
-
-//         if ($request->filled('end_date')) {
-
-//             $query->whereDate(
-//                 'expense_date',
-//                 '<=',
-//                 $request->end_date
-//             );
-//         }
-
-//         // Filter by status
-//         if ($request->filled('status')) {
-
-//             $query->where(
-//                 'status',
-//                 $request->status
-//             );
-//         }
-
-//         $expenses = $query
-//             ->with([
-//                 'recorder',
-//                 'approver'
-//             ])
-//             ->latest('expense_date')
-//             ->get();
-
-//         return [
-
-//             'summary' => [
-
-//                 'total_expenses' => $expenses->count(),
-
-//                 'total_amount' => $expenses->sum('amount'),
-
-//                 'pending' => $expenses
-//                     ->where('status', 'pending')
-//                     ->count(),
-
-//                 'approved' => $expenses
-//                     ->where('status', 'approved')
-//                     ->count(),
-
-//                 'rejected' => $expenses
-//                     ->where('status', 'rejected')
-//                     ->count(),
-//             ],
-
-//             'expenses' => $expenses->map(function ($expense) {
-
-//                 return [
-
-//                     'id' => $expense->id,
-
-//                     'expense_type' => $expense->expense_type,
-
-//                     'amount' => $expense->amount,
-
-//                     'description' => $expense->description,
-
-//                     'status' => $expense->status,
-
-//                     'expense_date' => $expense->expense_date,
-
-//                     'recorded_by' => optional(
-//                         $expense->recorder
-//                     )->fullname,
-
-//                     'approved_by' => optional(
-//                         $expense->approver
-//                     )->fullname,
-//                 ];
-//             }),
-//         ];
-//     }
-
-// 
 }
