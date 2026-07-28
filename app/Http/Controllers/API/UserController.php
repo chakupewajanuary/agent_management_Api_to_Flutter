@@ -11,6 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use App\Http\Controllers\Controller;
 use App\Services\AuditLogService;
+use App\Services\OtpService;
+use Illuminate\Support\Facades\RateLimiter;
 
 class UserController extends Controller
 {
@@ -79,24 +81,37 @@ class UserController extends Controller
     }
 
     // login
+    // Login
     public function login(Request $request)
     {
+        // Get username
         $username = trim($request->username);
 
+        // Find user
         $user = User::where('username', $username)->first();
 
+        // Username not found
         if (!$user) {
             return response()->json([
                 'message' => 'Username not found'
             ], 401);
         }
 
+        // Check account status
+        if (!$user->status) {
+            return response()->json([
+                'message' => 'Your account is inactive. Contact your agent or administrator for more information.'
+            ], 403);
+        }
+
+        // Check password
         if (!Hash::check($request->password, $user->password)) {
             return response()->json([
                 'message' => 'Wrong password'
             ], 401);
         }
 
+        // Save login audit log
         AuditLogService::log(
             $user->id,
             'LOGIN',
@@ -105,11 +120,13 @@ class UserController extends Controller
             $request
         );
 
+        // Remove previous tokens
         $user->tokens()->delete();
 
+        // Create new token
         $token = $user->createToken('auth_token')->plainTextToken;
 
-        // determine business owner
+        // Determine business owner
         $agentId = null;
 
         if ($user->role === 'agent' && $user->agent) {
@@ -120,7 +137,7 @@ class UserController extends Controller
             $agentId = $user->assistant->assigned_agent_id;
         }
 
-        // check if agent has network accounts
+        // Check if agent has network accounts
         $hasAgentAccounts = false;
 
         if ($agentId) {
@@ -130,7 +147,7 @@ class UserController extends Controller
             )->exists();
         }
 
-        // last business record
+        // Get latest reconciliation record
         $lastRecord = DailyReconciliation::where(
             'agent_id',
             $agentId
@@ -138,13 +155,10 @@ class UserController extends Controller
             ->latest('reconciliation_date')
             ->first();
 
-        /*
-         |-------------------------------------------------------
-         | first login after creating accounts
-         |-------------------------------------------------------
-         */
+        // First login after account creation
         if (!$lastRecord) {
 
+            // Agent already has accounts
             if ($hasAgentAccounts) {
 
                 return response()->json([
@@ -155,6 +169,7 @@ class UserController extends Controller
                 ], 200);
             }
 
+            // Go directly to dashboard
             return response()->json([
                 'message' => 'Login success',
                 'token' => $token,
@@ -163,12 +178,7 @@ class UserController extends Controller
             ], 200);
         }
 
-        /*
-         |-------------------------------------------------------
-         | yesterday was left open
-         | user must finish closing it first
-         |-------------------------------------------------------
-         */
+        // Previous business day was not closed
         if (
             $lastRecord->type_status == 'open' &&
             $lastRecord->reconciliation_date != today()->toDateString()
@@ -182,11 +192,7 @@ class UserController extends Controller
             ], 200);
         }
 
-        /*
-         |-------------------------------------------------------
-         | check today's record
-         |-------------------------------------------------------
-         */
+        // Check today's reconciliation
         $todayRecord = DailyReconciliation::where(
             'agent_id',
             $agentId
@@ -197,11 +203,7 @@ class UserController extends Controller
             )
             ->first();
 
-        /*
-         |-------------------------------------------------------
-         | day already opened today
-         |-------------------------------------------------------
-         */
+        // Today's business day already opened
         if ($todayRecord) {
 
             return response()->json([
@@ -212,12 +214,7 @@ class UserController extends Controller
             ], 200);
         }
 
-        /*
-         |-------------------------------------------------------
-         | yesterday closed successfully
-         | open a new business day
-         |-------------------------------------------------------
-         */
+        // Open new business day
         if ($hasAgentAccounts) {
 
             return response()->json([
@@ -228,6 +225,7 @@ class UserController extends Controller
             ], 200);
         }
 
+        // Default login response
         return response()->json([
             'message' => 'Login success',
             'token' => $token,
@@ -237,6 +235,143 @@ class UserController extends Controller
     }
 
 
-    // private function checkOpenDay($userId)\
+
+    // Ongeza 'use' hizi juu ya UserController.php yako (kama hazipo):
+    //
+
+    //
+    // Kisha ongeza methods hizi tatu ndani ya class UserController.
+    // Zinatumia AuditLogService na Hash sawa na style ya code yako
+    // iliyopo tayari.
+
+
+    // 1) CHANGE PASSWORD - kwa mtumiaji aliye-login (agent au assistant)
+
+    public function changePassword(Request $request)
+    {
+        $request->validate([
+            'current_password' => 'required|string',
+            'new_password' => 'required|string|min:6|confirmed', // inahitaji new_password_confirmation
+        ]);
+
+        $user = $request->user(); // mtumiaji aliye-login kwa sasa (Sanctum)
+
+        // Thibitisha password ya sasa kabla ya kuruhusu mabadiliko
+        if (!Hash::check($request->current_password, $user->password)) {
+            return response()->json([
+                'message' => 'Password ya sasa si sahihi'
+            ], 401);
+        }
+
+        // Zuia kuweka password ile ile ya zamani
+        if (Hash::check($request->new_password, $user->password)) {
+            return response()->json([
+                'message' => 'Password mpya haiwezi kufanana na ile ya sasa'
+            ], 422);
+        }
+
+        $user->password = Hash::make($request->new_password);
+        $user->save();
+
+        // Futa tokens zote ISIPOKUWA hii ya sasa - hii inamaanisha kama
+        // account ilikuwa imeingiwa (compromised) mahali pengine, session
+        // hiyo inatolewa nje moja kwa moja.
+        $currentTokenId = $user->currentAccessToken()->id;
+        $user->tokens()->where('id', '!=', $currentTokenId)->delete();
+
+        AuditLogService::log(
+            $user->id,
+            'CHANGE_PASSWORD',
+            'Authentication',
+            $user->role . ' alibadilisha password yake mwenyewe',
+            $request
+        );
+
+        return response()->json([
+            'message' => 'Password imebadilishwa kwa mafanikio'
+        ], 200);
+    }
+
+    // -------------------------------------------------------------------
+// 2) FORGOT PASSWORD - Hatua ya 1: omba OTP kwa namba ya simu
+// -------------------------------------------------------------------
+    public function requestPasswordResetOtp(Request $request, OtpService $otpService)
+    {
+        $request->validate([
+            'phone' => 'required|string|exists:users,phone',
+        ]);
+
+        // Rate limiting - zuia mtu kuomba OTP mara nyingi mfululizo
+        // (mfano max mara 3 kwa dakika 10 kwa namba moja)
+        $key = 'otp-request:' . $request->phone;
+
+        if (RateLimiter::tooManyAttempts($key, 3)) {
+            $seconds = RateLimiter::availableIn($key);
+            return response()->json([
+                'message' => "Umejaribu mara nyingi sana. Jaribu tena baada ya sekunde {$seconds}."
+            ], 429);
+        }
+
+        RateLimiter::hit($key, 600); // dirisha la sekunde 600 (dakika 10)
+
+        $user = User::where('phone', $request->phone)->first();
+
+        if (!$user->status) {
+            return response()->json([
+                'message' => 'Account hii haipo active. Wasiliana na msimamizi.'
+            ], 403);
+        }
+
+        $otpService->generateAndSend($user);
+
+        // Tunatuma jibu la jumla (halisemi kama email ipo au haipo) - hii
+        // ni kwa faragha, isionyeshe taarifa za ziada za account.
+        return response()->json([
+            'message' => 'Namba ya uthibitisho (OTP) imetumwa kwenye simu yako' .
+                ($user->email ? ' na email yako.' : '.')
+        ], 200);
+    }
+
+    // -------------------------------------------------------------------
+// 3) FORGOT PASSWORD - Hatua ya 2: thibitisha OTP na weka password mpya
+// -------------------------------------------------------------------
+    public function resetPasswordWithOtp(Request $request, OtpService $otpService)
+    {
+        $request->validate([
+            'phone' => 'required|string|exists:users,phone',
+            'otp' => 'required|string|size:6',
+            'new_password' => 'required|string|min:6|confirmed',
+        ]);
+
+        $verified = $otpService->verify($request->phone, $request->otp);
+
+        if (!$verified) {
+            return response()->json([
+                'message' => 'OTP si sahihi au imeisha muda'
+            ], 422);
+        }
+
+        $user = User::where('phone', $request->phone)->first();
+
+        $user->password = Hash::make($request->new_password);
+        $user->save();
+
+        // Futa tokens ZOTE - kwa forgot-password hatujui ni nani anatumia
+        // sasa, kwa hiyo session zote za awali lazima zitolewe nje.
+        $user->tokens()->delete();
+
+        AuditLogService::log(
+            $user->id,
+            'RESET_PASSWORD',
+            'Authentication',
+            $user->role . ' alirudisha password kupitia OTP (forgot password)',
+            $request
+        );
+
+        return response()->json([
+            'message' => 'Password imebadilishwa kwa mafanikio. Tafadhali ingia (login) tena.'
+        ], 200);
+    }
+
 
 }

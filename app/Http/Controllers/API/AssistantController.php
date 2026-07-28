@@ -121,4 +121,124 @@ class AssistantController extends Controller
             'data' => $accounts
         ]);
     }
+
+    // Activate or deactivate assistant
+    public function changeAssistantStatus($id, Request $request)
+    {
+        $request->validate([
+            'status' => 'required|boolean'
+        ]);
+
+        $assistantUser = User::find($id);
+
+        if (!$assistantUser) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Assistant not found'
+            ], 404);
+        }
+
+        if ($assistantUser->role != 'assistant') {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid user'
+            ], 400);
+        }
+
+        $assistant = Assistant::where(
+            'user_id',
+            $assistantUser->id
+        )->first();
+
+        if (!$assistant) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Assistant profile not found'
+            ], 404);
+        }
+
+        // Update user table
+        $assistantUser->status = $request->status;
+        $assistantUser->save();
+
+        // Update assistant table
+        $assistant->is_active = $request->status;
+        $assistant->save();
+
+        AuditLogService::log(
+            auth()->id(),
+            'UPDATE',
+            'Assistant',
+            $request->status
+            ? 'Activated assistant: ' . $assistantUser->fullname
+            : 'Deactivated assistant: ' . $assistantUser->fullname,
+            $request
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => $request->status
+                ? 'Assistant activated successfully.'
+                : 'Assistant deactivated successfully.'
+        ]);
+    }
+    // Update assistant
+    public function updateAssistant(Request $request, $id)
+    {
+        $assistantUser = User::find($id);
+
+        if (!$assistantUser) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Assistant not found'
+            ], 404);
+        }
+
+        if ($assistantUser->role != 'assistant') {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid user'
+            ], 400);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'fullname' => 'required|string|max:255',
+            'username' => 'required|string|unique:users,username,' . $assistantUser->id,
+            'phone' => 'required|string|unique:users,phone,' . $assistantUser->id,
+            'email' => 'required|email|unique:users,email,' . $assistantUser->id,
+            'password' => 'nullable|min:6'
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => false,
+                'message' => $validator->errors()->first()
+            ], 422);
+        }
+
+        $assistantUser->fullname = $request->fullname;
+        $assistantUser->username = $request->username;
+        $assistantUser->phone = $request->phone;
+        $assistantUser->email = $request->email;
+
+        if ($request->filled('password')) {
+            $assistantUser->password = Hash::make($request->password);
+        }
+
+        $assistantUser->save();
+
+        AuditLogService::log(
+            auth()->id(),
+            'UPDATE',
+            'Assistant',
+            'Updated assistant: ' . $assistantUser->fullname,
+            $request
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Assistant updated successfully.',
+            'data' => $assistantUser
+        ]);
+    }
 }

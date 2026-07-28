@@ -29,12 +29,23 @@ class AgentController extends Controller
             if ($assistantUser) {
 
                 $result[] = [
-                    'id' => $assistant->id,
+
+                    // User ID (itatumika kwenye Activate / Deactivate na Update)
+                    'id' => $assistantUser->id,
+
+                    // Assistant table ID (ukihitaji baadaye)
+                    'assistant_id' => $assistant->id,
+
                     'fullname' => $assistantUser->fullname,
                     'username' => $assistantUser->username,
                     'email' => $assistantUser->email,
                     'phone' => $assistantUser->phone,
-                    'status' => $assistantUser->status,
+
+                    // Status kutoka users table
+                    'status' => (bool) $assistantUser->status,
+
+                    // Status kutoka assistants table
+                    'is_active' => (bool) $assistant->is_active,
                 ];
             }
         }
@@ -55,8 +66,8 @@ class AgentController extends Controller
         return response()->json([
             'national_id' => $user->agent->national_id,
 
-            'business_license' =>  $user->agent->business_license,
-            'tin_number' =>  $user->agent->tin_number,
+            'business_license' => $user->agent->business_license,
+            'tin_number' => $user->agent->tin_number,
             'business_name' => $user->agent->business_name,
             'business_location' => $user->agent->business_location,
             'fullname' => $user->fullname,

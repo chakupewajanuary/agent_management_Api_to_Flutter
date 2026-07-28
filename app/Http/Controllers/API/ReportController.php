@@ -64,4 +64,23 @@ class ReportController extends Controller
             $this->reportService->expenseReport($request)
         );
     }
+
+
+    // 1) ONGEZA hii method ndani ya ReportController.php (App\Http\Controllers\API)
+
+    public function businessSummaryReport(Request $request)
+    {
+        return response()->json(
+            $this->reportService->businessSummaryReport($request)
+        );
+    }
+
+
+
+    // -----------------------------------------------------------------------
+// Mfano wa matumizi kutoka Flutter:
+//   GET /reports/business-summary?period=daily
+//   GET /reports/business-summary?period=weekly
+//   GET /reports/business-summary?period=monthly
+//   GET /reports/business-summary?period=daily&date=2026-07-15  (siku maalum)s/business-summary?period=daily&date=2026-07-15  (siku maalum)
 }

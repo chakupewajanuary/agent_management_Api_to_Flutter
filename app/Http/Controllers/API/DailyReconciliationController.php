@@ -8,6 +8,7 @@ use App\Models\DailyReconciliation;
 use App\Models\AgentNetworkAccount;
 use Illuminate\Support\Facades\DB;
 use App\Services\AuditLogService;
+use Illuminate\Support\Facades\Log;
 
 
 class DailyReconciliationController extends Controller
@@ -738,8 +739,10 @@ class DailyReconciliationController extends Controller
             ], 403);
         }
 
-        $record =
-            DailyReconciliation::findOrFail($id);
+        $record = DailyReconciliation::where(
+            'agent_id',
+            $user->agent->id
+        )->findOrFail($id);
 
         $record->update([
             'reconciliation_status' =>
@@ -774,8 +777,10 @@ class DailyReconciliationController extends Controller
             ], 403);
         }
 
-        $record =
-            DailyReconciliation::findOrFail($id);
+        $record = DailyReconciliation::where(
+            'agent_id',
+            $user->agent->id
+        )->findOrFail($id);
 
         $record->update([
             'reconciliation_status' =>
@@ -798,4 +803,64 @@ class DailyReconciliationController extends Controller
             'message' => 'Day rejected'
         ]);
     }
+
+
+
+    // (haikuwepo kabla - /pending-close-days ilikuwa inaonyesha PENDING tu,
+// si historia kamili ya siku zote zilizofungwa).
+
+    public function reconciliationHistory(Request $request)
+    {
+        Log::info('=== reconciliationHistory called ===');
+        $user = auth()->user();
+
+        $agentId = $this->getAgentId($user);
+
+        if (!$agentId) {
+            return response()->json([
+                'message' => 'Agent not found'
+            ], 422);
+        }
+
+        $query = DailyReconciliation::with([
+            'recordedBy:id,fullname',
+            'approvedBy:id,fullname'
+        ])
+            ->where('agent_id', $agentId)
+            ->where('type_status', 'close');
+
+        // Assistant anaona TU siku alizofunga YEYE MWENYEWE.
+        // Agent anaona siku ZOTE za biashara yake (zake + za assistants wote).
+        if ($user->role === 'assistant') {
+            $query->where('recorded_by', $user->id);
+        }
+
+        $records = $query->latest('reconciliation_date')->get();
+        Log::info('Reconciliation History', [
+            'user_id' => $user->id,
+            'agent_id' => $agentId,
+            'records' => $records->toArray(),
+        ]);
+
+        Log::info('API Response', [
+            'response' => [
+                'data' => $records->toArray()
+            ]
+        ]);
+
+        return response()->json([
+            'data' => $records
+        ]);
+    }
+
+    // -----------------------------------------------------------------------
+// NOTE: hii inahitaji relation 'approvedBy' kwenye DailyReconciliation
+// model (belongsTo User, 'approved_by'). Kama tayari ina 'recordedBy'
+// (inatumika kwenye pendingCloseDays() uliyokuwa nayo), ongeza hii pia
+// kama haipo:
+//
+// public function approvedBy()
+// {
+//     return $this->belongsTo(User::class, 'approved_by');
+// }
 }

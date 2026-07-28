@@ -20,24 +20,14 @@ class ReportService
         return Auth::user();
     }
     // Apply date filter
-    private function applyDateFilter($query, Request $request)
+    private function applyDateFilter($query, Request $request, string $column = 'transaction_time')
     {
         if ($request->filled('start_date')) {
-            $query->whereDate(
-                'transaction_time',
-                '>=',
-                $request->start_date
-            );
+            $query->whereDate($column, '>=', $request->start_date);
         }
-
         if ($request->filled('end_date')) {
-            $query->whereDate(
-                'transaction_time',
-                '<=',
-                $request->end_date
-            );
+            $query->whereDate($column, '<=', $request->end_date);
         }
-
         return $query;
     }
     // Apply network filter
@@ -73,107 +63,108 @@ class ReportService
         return $query;
     }
 
+
     // Agent dashboard summary
-    private function agentDashboardSummary($user, Request $request)
-    {
-        $agent = $user->agent;
+    // private function agentDashboardSummary($user, Request $request)
+    // {
+    //     $agent = $user->agent;
 
-        $networkIds = AgentNetworkAccount::where(
-            'agent_id',
-            $agent->id
-        )->pluck('id');
+    //     $networkIds = AgentNetworkAccount::where(
+    //         'agent_id',
+    //         $agent->id
+    //     )->pluck('id');
 
-        $transactions = Transaction::whereIn(
-            'network_account_id',
-            $networkIds
-        );
+    //     $transactions = Transaction::whereIn(
+    //         'network_account_id',
+    //         $networkIds
+    //     );
 
-        $this->applyDateFilter(
-            $transactions,
-            $request
-        );
+    //     $this->applyDateFilter(
+    //         $transactions,
+    //         $request
+    //     );
 
-        $this->applyNetworkFilter(
-            $transactions,
-            $request
-        );
+    //     $this->applyNetworkFilter(
+    //         $transactions,
+    //         $request
+    //     );
 
-        $this->applyUserFilter(
-            $transactions,
-            $request
-        );
-        $transactionCount = (clone $transactions)->count();
+    //     $this->applyUserFilter(
+    //         $transactions,
+    //         $request
+    //     );
+    //     $transactionCount = (clone $transactions)->count();
 
-        $totalRevenue = (clone $transactions)
-            ->sum('amount');
+    //     $totalRevenue = (clone $transactions)
+    //         ->sum('amount');
 
-        $totalCommission = (clone $transactions)
-            ->sum('commission');
+    //     $totalCommission = (clone $transactions)
+    //         ->sum('commission');
 
-        $totalVat = (clone $transactions)
-            ->sum('vat');
-        $expenses = Expense::query();
+    //     $totalVat = (clone $transactions)
+    //         ->sum('vat');
+    //     $expenses = Expense::query();
 
-        if ($request->filled('start_date')) {
+    //     if ($request->filled('start_date')) {
 
-            $expenses->whereDate(
-                'expense_date',
-                '>=',
-                $request->start_date
-            );
-        }
+    //         $expenses->whereDate(
+    //             'expense_date',
+    //             '>=',
+    //             $request->start_date
+    //         );
+    //     }
 
-        if ($request->filled('end_date')) {
+    //     if ($request->filled('end_date')) {
 
-            $expenses->whereDate(
-                'expense_date',
-                '<=',
-                $request->end_date
-            );
-        }
+    //         $expenses->whereDate(
+    //             'expense_date',
+    //             '<=',
+    //             $request->end_date
+    //         );
+    //     }
 
-        if ($request->filled('user_id')) {
+    //     if ($request->filled('user_id')) {
 
-            $expenses->where(
-                'recorded_by',
-                $request->user_id
-            );
-        }
+    //         $expenses->where(
+    //             'recorded_by',
+    //             $request->user_id
+    //         );
+    //     }
 
-        $totalExpenses = $expenses->sum('amount');
-        $totalFloat = AgentNetworkAccount::where(
-            'agent_id',
-            $agent->id
-        )->sum('current_float_balance');
+    //     $totalExpenses = $expenses->sum('amount');
+    //     $totalFloat = AgentNetworkAccount::where(
+    //         'agent_id',
+    //         $agent->id
+    //     )->sum('current_float_balance');
 
-        $latestReconciliation = DailyReconciliation::where(
-            'agent_id',
-            $agent->id
-        )
-            ->latest()
-            ->first();
+    //     $latestReconciliation = DailyReconciliation::where(
+    //         'agent_id',
+    //         $agent->id
+    //     )
+    //         ->latest()
+    //         ->first();
 
-        $cashBalance = $latestReconciliation?->closing_cash_balance ?? 0;
-        return [
+    //     $cashBalance = $latestReconciliation?->closing_cash_balance ?? 0;
+    //     return [
 
-            'summary' => [
+    //         'summary' => [
 
-                'transactions' => $transactionCount,
+    //             'transactions' => $transactionCount,
 
-                'revenue' => $totalRevenue,
+    //             'revenue' => $totalRevenue,
 
-                'commission' => $totalCommission,
+    //             'commission' => $totalCommission,
 
-                'vat' => $totalVat,
+    //             'vat' => $totalVat,
 
-                'expenses' => $totalExpenses,
+    //             'expenses' => $totalExpenses,
 
-                'cash_balance' => $cashBalance,
+    //             'cash_balance' => $cashBalance,
 
-                'float_balance' => $totalFloat,
-            ]
-        ];
-    }
+    //             'float_balance' => $totalFloat,
+    //         ]
+    //     ];
+    // }
     // Transaction report
     public function transactionReport(Request $request)
     {
@@ -1095,10 +1086,10 @@ class ReportService
         switch ($user->role) {
 
             case 'agent':
-                return $this->agentExpenseReport($request);
+                return $this->agentExpenseReport($user, $request);
 
             case 'assistant':
-                return $this->assistantExpenseReport($request);
+                return $this->assistantExpenseReport($user, $request);
 
             case 'admin':
                 return $this->adminExpenseReport($request);
@@ -1292,6 +1283,13 @@ class ReportService
 
 
     // Dashboard summary report
+// BADILISHA method nzima ya dashboardSummary() ndani ya
+// App\Services\ReportService na hii - imesahihishwa kabisa ili
+// 'total_revenue' iwe SAWA na jinsi DashboardController.php
+// (uliyonipa) inavyofafanua "revenue": commission + vat, KAMWE si
+// Transaction::sum('amount') (hiyo ni jumla ya fedha za wateja
+// zinazopita, si mapato ya biashara yako).
+
     public function dashboardSummary(Request $request)
     {
         $user = $request->user();
@@ -1300,16 +1298,17 @@ class ReportService
 
         if ($user->role == 'admin') {
 
-            return [
+            $totalCommission = Transaction::sum('commission');
+            $totalVat = Transaction::sum('vat');
 
+            return [
                 'total_transactions' => Transaction::count(),
 
-                'total_revenue' => Transaction::sum('amount'),
+                // FIX: revenue = commission + vat, si sum('amount')
+                'total_revenue' => $totalCommission + $totalVat,
 
-                'total_commission' => Transaction::sum('commission'),
-
-                'total_vat' => Transaction::sum('vat'),
-
+                'total_commission' => $totalCommission,
+                'total_vat' => $totalVat,
                 'total_expenses' => Expense::sum('amount'),
 
                 'today_transactions' => Transaction::whereDate(
@@ -1326,27 +1325,27 @@ class ReportService
                 $user->agent->id
             )->pluck('id');
 
-            return [
+            $totalCommission = Transaction::whereIn(
+                'network_account_id',
+                $networkIds
+            )->sum('commission');
 
+            $totalVat = Transaction::whereIn(
+                'network_account_id',
+                $networkIds
+            )->sum('vat');
+
+            return [
                 'total_transactions' => Transaction::whereIn(
                     'network_account_id',
                     $networkIds
                 )->count(),
 
-                'total_revenue' => Transaction::whereIn(
-                    'network_account_id',
-                    $networkIds
-                )->sum('amount'),
+                // FIX: revenue = commission + vat, si sum('amount')
+                'total_revenue' => $totalCommission + $totalVat,
 
-                'total_commission' => Transaction::whereIn(
-                    'network_account_id',
-                    $networkIds
-                )->sum('commission'),
-
-                'total_vat' => Transaction::whereIn(
-                    'network_account_id',
-                    $networkIds
-                )->sum('vat'),
+                'total_commission' => $totalCommission,
+                'total_vat' => $totalVat,
 
                 'total_expenses' => Expense::where(
                     'recorded_by',
@@ -1357,14 +1356,12 @@ class ReportService
                     'network_account_id',
                     $networkIds
                 )
-                    ->whereDate(
-                        'transaction_time',
-                        $today
-                    )
+                    ->whereDate('transaction_time', $today)
                     ->count(),
             ];
         }
 
+        // Assistant
         $assistant = $user->assistant;
 
         $networkIds = AgentNetworkAccount::where(
@@ -1372,27 +1369,27 @@ class ReportService
             $assistant->assigned_agent_id
         )->pluck('id');
 
-        return [
+        $totalCommission = Transaction::where(
+            'performed_by',
+            $user->id
+        )->sum('commission');
 
+        $totalVat = Transaction::where(
+            'performed_by',
+            $user->id
+        )->sum('vat');
+
+        return [
             'total_transactions' => Transaction::where(
                 'performed_by',
                 $user->id
             )->count(),
 
-            'total_revenue' => Transaction::where(
-                'performed_by',
-                $user->id
-            )->sum('amount'),
+            // FIX: revenue = commission + vat, si sum('amount')
+            'total_revenue' => $totalCommission + $totalVat,
 
-            'total_commission' => Transaction::where(
-                'performed_by',
-                $user->id
-            )->sum('commission'),
-
-            'total_vat' => Transaction::where(
-                'performed_by',
-                $user->id
-            )->sum('vat'),
+            'total_commission' => $totalCommission,
+            'total_vat' => $totalVat,
 
             'total_expenses' => Expense::where(
                 'recorded_by',
@@ -1403,15 +1400,206 @@ class ReportService
                 'performed_by',
                 $user->id
             )
-                ->whereIn(
-                    'network_account_id',
-                    $networkIds
-                )
-                ->whereDate(
-                    'transaction_time',
-                    $today
-                )
+                ->whereIn('network_account_id', $networkIds)
+                ->whereDate('transaction_time', $today)
                 ->count(),
+        ];
+    }
+
+
+
+    // ONGEZA methods hizi ndani ya App\Services\ReportService (class iliyopo
+    // tayari). Haziondoi chochote kilichopo - ni addition tu.
+
+    // Business Summary Report - inasaidia period=daily|weekly|monthly
+    public function businessSummaryReport(Request $request)
+    {
+        $user = $this->getUser();
+
+        $period = $request->input('period', 'daily'); // daily|weekly|monthly
+        $date = $request->filled('date')
+            ? Carbon::parse($request->input('date'))
+            : now();
+
+        [$startDate, $endDate] = $this->resolvePeriodRange($period, $date);
+
+        if ($user->role == 'agent') {
+            return $this->agentBusinessSummary($user, $startDate, $endDate, $period);
+        }
+
+        if ($user->role == 'assistant') {
+            return $this->assistantBusinessSummary($user, $startDate, $endDate, $period);
+        }
+
+        if ($user->role == 'admin') {
+            return $this->adminBusinessSummary($startDate, $endDate, $period);
+        }
+
+        return ['message' => 'Unauthorized user.'];
+    }
+
+    // Inabadilisha 'daily'/'weekly'/'monthly' kuwa [$start, $end] Carbon dates
+    private function resolvePeriodRange(string $period, Carbon $date): array
+    {
+        switch ($period) {
+            case 'weekly':
+                return [$date->copy()->startOfWeek(), $date->copy()->endOfWeek()];
+
+            case 'monthly':
+                return [$date->copy()->startOfMonth(), $date->copy()->endOfMonth()];
+
+            case 'daily':
+            default:
+                return [$date->copy()->startOfDay(), $date->copy()->endOfDay()];
+        }
+    }
+
+    private function agentBusinessSummary($user, $startDate, $endDate, $period)
+    {
+        $agent = $user->agent;
+
+        $networkIds = AgentNetworkAccount::where('agent_id', $agent->id)->pluck('id');
+
+        $transactions = Transaction::whereIn('network_account_id', $networkIds)
+            ->whereBetween('transaction_time', [$startDate, $endDate]);
+
+        $totalTransactions = (clone $transactions)->count();
+        $totalAmount = (clone $transactions)->sum('amount');
+        $totalCommission = (clone $transactions)->sum('commission');
+        $totalVat = (clone $transactions)->sum('vat');
+
+        $totalExpenses = Expense::whereHas('dailyRecord', function ($q) use ($agent) {
+            $q->where('agent_id', $agent->id);
+        })
+            ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->sum('amount');
+
+        $totalProfit = $totalCommission - $totalExpenses;
+
+        // Cash/Float ni hali ya SASA (live), si ya kipindi
+        $latestReconciliation = DailyReconciliation::where('agent_id', $agent->id)
+            ->latest('reconciliation_date')
+            ->first();
+
+        $currentCash = $latestReconciliation?->closing_cash_balance
+            ?? $latestReconciliation?->opening_cash_balance
+            ?? 0;
+
+        $currentFloat = AgentNetworkAccount::where('agent_id', $agent->id)
+            ->sum('current_float_balance');
+
+        $totalCapital = $currentFloat + $currentCash + $totalProfit;
+
+        return [
+            'period' => $period,
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'total_transactions' => $totalTransactions,
+            'total_amount' => $totalAmount,
+            'total_commission' => $totalCommission,
+            'total_vat' => $totalVat,
+            'total_expenses' => $totalExpenses,
+            'total_profit' => $totalProfit,
+            'current_cash' => $currentCash,
+            'current_float' => $currentFloat,
+            'total_capital' => $totalCapital,
+        ];
+    }
+
+    private function assistantBusinessSummary($user, $startDate, $endDate, $period)
+    {
+        $assistant = $user->assistant;
+        $agentId = $assistant->assigned_agent_id;
+
+        $networkIds = AgentNetworkAccount::where('agent_id', $agentId)->pluck('id');
+
+        $transactions = Transaction::where('performed_by', $user->id)
+            ->whereIn('network_account_id', $networkIds)
+            ->whereBetween('transaction_time', [$startDate, $endDate]);
+
+        $totalTransactions = (clone $transactions)->count();
+        $totalAmount = (clone $transactions)->sum('amount');
+        $totalCommission = (clone $transactions)->sum('commission');
+        $totalVat = (clone $transactions)->sum('vat');
+
+        $totalExpenses = Expense::where('recorded_by', $user->id)
+            ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->sum('amount');
+
+        $totalProfit = $totalCommission - $totalExpenses;
+
+        $latestReconciliation = DailyReconciliation::where('agent_id', $agentId)
+            ->latest('reconciliation_date')
+            ->first();
+
+        $currentCash = $latestReconciliation?->closing_cash_balance
+            ?? $latestReconciliation?->opening_cash_balance
+            ?? 0;
+
+        $currentFloat = AgentNetworkAccount::where('agent_id', $agentId)
+            ->sum('current_float_balance');
+
+        $totalCapital = $currentFloat + $currentCash + $totalProfit;
+
+        return [
+            'period' => $period,
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'total_transactions' => $totalTransactions,
+            'total_amount' => $totalAmount,
+            'total_commission' => $totalCommission,
+            'total_vat' => $totalVat,
+            'total_expenses' => $totalExpenses,
+            'total_profit' => $totalProfit,
+            'current_cash' => $currentCash,
+            'current_float' => $currentFloat,
+            'total_capital' => $totalCapital,
+        ];
+    }
+
+    private function adminBusinessSummary($startDate, $endDate, $period)
+    {
+        $transactions = Transaction::whereBetween('transaction_time', [$startDate, $endDate]);
+
+        $totalTransactions = (clone $transactions)->count();
+        $totalAmount = (clone $transactions)->sum('amount');
+        $totalCommission = (clone $transactions)->sum('commission');
+        $totalVat = (clone $transactions)->sum('vat');
+
+        $totalExpenses = Expense::whereBetween(
+            'expense_date',
+            [$startDate->toDateString(), $endDate->toDateString()]
+        )->sum('amount');
+
+        $totalProfit = $totalCommission - $totalExpenses;
+
+        // Kwa admin, cash ni jumla ya closing_cash_balance za reconciliation
+        // za mwisho za kila agent (si ya agent mmoja)
+        $currentCash = DailyReconciliation::whereIn('id', function ($query) {
+            $query->selectRaw('MAX(id)')
+                ->from('daily_reconciliations')
+                ->groupBy('agent_id');
+        })->get()->sum(function ($r) {
+            return $r->closing_cash_balance ?? $r->opening_cash_balance ?? 0;
+        });
+
+        $currentFloat = AgentNetworkAccount::sum('current_float_balance');
+
+        $totalCapital = $currentFloat + $currentCash + $totalProfit;
+
+        return [
+            'period' => $period,
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'total_transactions' => $totalTransactions,
+            'total_amount' => $totalAmount,
+            'total_commission' => $totalCommission,
+            'total_vat' => $totalVat,
+            'total_expenses' => $totalExpenses,
+            'total_profit' => $totalProfit,
+            'current_cash' => $currentCash,
+            'current_float' => $currentFloat,
+            'total_capital' => $totalCapital,
         ];
     }
 

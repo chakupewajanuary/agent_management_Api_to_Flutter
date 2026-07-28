@@ -35,6 +35,22 @@ Route::middleware('auth:sanctum')->group(function () {
     // get assistant his agent accounts
     Route::get('/assistants', [AgentController::class, 'getAssistantSpecificByAgent']);
 
+    // assistant activated or deactivated by agent
+    Route::patch(
+        '/assistant/{id}/status',
+        [AssistantController::class, 'changeAssistantStatus']
+    );
+
+    // update assistant profile by agent
+    Route::put(
+        '/assistant/{id}',
+        [AssistantController::class, 'updateAssistant']
+    );
+
+
+    // change password for agent or assistant
+    Route::post('/change-password', [UserController::class, 'changePassword']);
+
     // assistant get his agent accounts
     Route::get('/get-agentsAssistant-accounts', [AssistantController::class, 'getAgentAccounts']);
 
@@ -68,6 +84,13 @@ Route::middleware('auth:sanctum')->group(function () {
         [DailyReconciliationController::class, 'rejectCloseDay']
     );
 
+
+    // Daily Reconciliation (chini ya Route::post('/reject-close-day/{id}', ...)):
+
+    Route::get(
+        '/reconciliation-history',
+        [DailyReconciliationController::class, 'reconciliationHistory']
+    );
 
 
 
@@ -182,7 +205,14 @@ Route::middleware('auth:sanctum')->group(function () {
         '/reports/expenses',
         [ReportController::class, 'expenseReport']
     );
+    // -----------------------------------------------------------------------
+    // 2) ONGEZA route hii ndani ya routes/api.php, ndani ya group ile ile ya
+    //    "Reporting Module" (chini ya Route::get('/reports/expenses', ...)):
 
+    Route::get(
+        '/reports/business-summary',
+        [ReportController::class, 'businessSummaryReport']
+    );
 
 });
 
@@ -191,3 +221,9 @@ Route::post(
     '/save-customer-withdrawal-history',
     [TransactionController::class, 'saveCustomerWithdrawalHistory']
 );
+
+
+// requesting password reset otp
+// -- Zisizohitaji login (forgot password flow) --
+Route::post('/forgot-password/request-otp', [UserController::class, 'requestPasswordResetOtp']);
+Route::post('/forgot-password/reset', [UserController::class, 'resetPasswordWithOtp']);
